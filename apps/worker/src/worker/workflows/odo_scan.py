@@ -313,12 +313,20 @@ async def publish_odo(date: str, classified: dict, agenda: list[dict], wl_sync: 
     return {"logged": True, "counts": counts}
 
 
+@workflows.activity(start_to_close_timeout=timedelta(minutes=1), retry_policy_max_attempts=3)
+async def compute_window() -> dict:
+    """Deterministic-safe: wall-clock time is read inside an activity, not in the workflow."""
+    since_date, _ = window_24h()
+    return {"date": today_str(), "since": since_date}
+
+
 @workflows.workflow.define(name="odo-scan")
 class OdoScanWorkflow:
     @workflows.workflow.entrypoint
     async def run(self, input: dict) -> dict:
-        date = (input or {}).get("date") or today_str()
-        since_date, _ = window_24h()
+        win = await compute_window()
+        date = (input or {}).get("date") or win["date"]
+        since_date = win["since"]
 
         slack_signals, gmail_signals, notion_signals, agenda = await asyncio.gather(
             scan_slack(since_date),
