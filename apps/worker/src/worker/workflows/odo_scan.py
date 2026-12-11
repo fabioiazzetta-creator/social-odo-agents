@@ -15,8 +15,6 @@ import os
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import httpx
-from pydantic import BaseModel
 
 import mistralai.workflows as workflows
 
@@ -45,6 +43,7 @@ def window_24h() -> tuple[str, str]:
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=5), retry_policy_max_attempts=3)
 async def scan_slack(since_date: str) -> list[dict]:
+    import httpx
     """Mentions and DMs of the user since yesterday 17:00 Europe/Paris."""
     token = env("SLACK_BOT_TOKEN")
     user_id = env("FABIO_SLACK_USER_ID", "U0C5QJA0M1N")
@@ -110,6 +109,7 @@ async def scan_gmail(since_date: str) -> list[dict]:
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=5), retry_policy_max_attempts=3)
 async def scan_notion(since_date: str) -> list[dict]:
+    import httpx
     """Recent Notion activity: comments on key pages and worklist changes."""
     token = env("NOTION_INTEGRATION_TOKEN")
     headers = {"Authorization": f"Bearer {token}", "Notion-Version": NOTION_VERSION,
@@ -164,13 +164,6 @@ async def scan_calendar() -> list[dict]:
     return agenda
 
 
-class ClassifiedSignals(BaseModel):
-    worklist: list[dict]
-    done: list[dict]
-    pending: list[dict]
-    other: list[dict]
-
-
 @workflows.activity(start_to_close_timeout=timedelta(minutes=5), retry_policy_max_attempts=3)
 async def classify_signals(signals: list[dict], agenda: list[dict]) -> dict:
     """Bucket every signal with a Mistral model. Suspicious mails always go to other/alert."""
@@ -208,6 +201,7 @@ def notion_headers() -> dict:
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=5), retry_policy_max_attempts=3)
 async def sync_worklist(worklist_items: list[dict]) -> dict:
+    import httpx
     """Create missing Worklist rows. Never sets person properties. Never deletes."""
     ds_id = env("NOTION_WL_DATA_SOURCE_ID", "31bcec79-1691-4f10-b5a9-0100abdf7947")
     async with httpx.AsyncClient(timeout=30) as http:
@@ -288,6 +282,7 @@ def md_blocks(date: str, classified: dict, agenda: list[dict]) -> list[dict]:
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=5), retry_policy_max_attempts=3)
 async def publish_odo(date: str, classified: dict, agenda: list[dict], wl_sync: dict) -> dict:
+    import httpx
     """Append the dated English section to the ODO log page, then DM a French recap."""
     page_id = env("NOTION_ODO_PAGE_ID", "4336ba59-a7fe-81ec-8373-ea5f2cfb17f2")
     blocks = md_blocks(date, classified, agenda)
@@ -318,15 +313,11 @@ async def publish_odo(date: str, classified: dict, agenda: list[dict], wl_sync: 
     return {"logged": True, "counts": counts}
 
 
-class OdoInput(BaseModel):
-    date: str = ""
-
-
 @workflows.workflow.define(name="odo-scan")
 class OdoScanWorkflow:
     @workflows.workflow.entrypoint
-    async def run(self, input: OdoInput) -> dict:
-        date = input.date or today_str()
+    async def run(self, input: dict) -> dict:
+        date = (input or {}).get("date") or today_str()
         since_date, _ = window_24h()
 
         slack_signals, gmail_signals, notion_signals, agenda = await asyncio.gather(
