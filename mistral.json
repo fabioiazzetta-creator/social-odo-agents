@@ -1,0 +1,19 @@
+{
+  "name": "odo-agents",
+  "version": "0.1.0",
+  "description": "Daily ODO scan for Social Media: Slack + Gmail + Notion + Calendar into the Worklist, a Notion ODO log and a web dashboard.",
+  "modules": [
+    {
+      "name": "worker",
+      "type": "app",
+      "path": "apps/worker",
+      "entrypoint": "src/worker/entrypoints/worker.py"
+    },
+    {
+      "name": "dashboard",
+      "type": "app",
+      "path": "apps/dashboard",
+      "entrypoint": "server.ts"
+    }
+  ]
+}
