@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Daily ODO scan worker (Mistral Workflows SDK v4)"
 requires-python = ">=3.12"
 dependencies = [
+  "mistralai-workflows[mistralai]>=4.0",
   "mistralai>=3.0",
   "pydantic>=2",
   "httpx>=0.27",
