@@ -1,13 +1,10 @@
-"""Daily ODO scan workflow for Social Media.
+"""Daily ODO scan workflow for Social Media (SDK v4).
 
 Pipeline (each step is an activity, so a failure retries only that step):
   1. scan_slack / scan_gmail / scan_notion / scan_calendar : collect raw signals.
-  2. classify_signals : a Mistral model buckets every signal into
-     worklist / done / pending / other.
-  3. sync_worklist : create missing Worklist rows (never person properties,
-     never mentions, never deletes).
-  4. publish_odo : append a dated English section to the Notion ODO log page
-     and send a French recap DM on Slack.
+  2. classify_signals : a Mistral model buckets every signal into worklist / done / pending / other.
+  3. sync_worklist : create missing Worklist rows (never person properties, never mentions, never deletes).
+  4. publish_odo : append a dated English section to the Notion ODO log page and send a French recap DM on Slack.
 """
 
 from __future__ import annotations
@@ -44,11 +41,6 @@ def window_24h() -> tuple[str, str]:
     now = datetime.now(PARIS)
     since = now - timedelta(hours=24)
     return since.strftime("%Y-%m-%d"), now.strftime("%Y-%m-%d")
-
-
-# ---------------------------------------------------------------------------
-# Source scanners
-# ---------------------------------------------------------------------------
 
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=5), retry_policy_max_attempts=3)
@@ -130,13 +122,6 @@ async def scan_notion(since_date: str) -> list[dict]:
     signals = []
     async with httpx.AsyncClient(timeout=30) as http:
         for page_id in page_ids:
-            resp = await http.get(f"{NOTION_API}/blocks/{page_id}/children",
-                                  headers=headers, params={"page_size": 20})
-            if resp.status_code != 200:
-                continue
-            for block in resp.json().get("results", []):
-                if block.get("type") == "paragraph" and block.get("has_children"):
-                    pass
             comments = await http.get(f"{NOTION_API}/comments",
                                       headers=headers, params={"block_id": page_id})
             if comments.status_code == 200:
@@ -179,11 +164,6 @@ async def scan_calendar() -> list[dict]:
     return agenda
 
 
-# ---------------------------------------------------------------------------
-# Classification (LLM agent)
-# ---------------------------------------------------------------------------
-
-
 class ClassifiedSignals(BaseModel):
     worklist: list[dict]
     done: list[dict]
@@ -219,11 +199,6 @@ async def classify_signals(signals: list[dict], agenda: list[dict]) -> dict:
     for b in BUCKETS:
         data.setdefault(b, [])
     return data
-
-
-# ---------------------------------------------------------------------------
-# Worklist sync
-# ---------------------------------------------------------------------------
 
 
 def notion_headers() -> dict:
@@ -274,11 +249,6 @@ async def sync_worklist(worklist_items: list[dict]) -> dict:
             else:
                 print("worklist create failed:", resp.status_code, resp.text[:200])
     return {"created": created, "received": len(worklist_items)}
-
-
-# ---------------------------------------------------------------------------
-# Publish (Notion log + Slack DM)
-# ---------------------------------------------------------------------------
 
 
 def md_blocks(date: str, classified: dict, agenda: list[dict]) -> list[dict]:
@@ -344,24 +314,16 @@ async def publish_odo(date: str, classified: dict, agenda: list[dict], wl_sync: 
         ]
         lines += [f"- {t}" for t in top] or ["- (aucune)"]
         await http.post(f"{SLACK_API}/chat.postMessage", headers=slack_headers,
-                        json={"channel": channel, "text": "\n".join(lines)})
+                        json={"channel": channel, "text": "
+".join(lines)})
     return {"logged": True, "counts": counts}
-
-
-# ---------------------------------------------------------------------------
-# Workflow
-# ---------------------------------------------------------------------------
 
 
 class OdoInput(BaseModel):
     date: str = ""
 
 
-@workflows.workflow.define(
-    name="odo-scan",
-    workflow_display_name="ODO scan - Social Media",
-    workflow_description="Daily 09:00 Europe/Paris scan of Slack, Gmail, Notion and Calendar; updates the Social Media Worklist, the Notion ODO log and sends a Slack recap DM.",
-)
+@workflows.workflow.define(name="odo-scan")
 class OdoScanWorkflow:
     @workflows.workflow.entrypoint
     async def run(self, input: OdoInput) -> dict:
