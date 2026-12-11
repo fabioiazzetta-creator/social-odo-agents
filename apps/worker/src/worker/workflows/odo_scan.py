@@ -314,8 +314,7 @@ async def publish_odo(date: str, classified: dict, agenda: list[dict], wl_sync: 
         ]
         lines += [f"- {t}" for t in top] or ["- (aucune)"]
         await http.post(f"{SLACK_API}/chat.postMessage", headers=slack_headers,
-                        json={"channel": channel, "text": "
-".join(lines)})
+                        json={"channel": channel, "text": "\n".join(lines)})
     return {"logged": True, "counts": counts}
 
 
